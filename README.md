@@ -1,10 +1,14 @@
 # Personal Finance OS
 
-**Ledger → Metrics → Decisions.**
+[日本語](README.ja.md) · [Architecture](ARCHITECTURE.md) · [Summary calculations](src/personal_finance_os/analytics.py)
 
-Personal Finance OS is an explainable, deterministic personal-finance application inspired by the workflows of accounting, tax, and financial planning. The goal is not to let an LLM invent financial answers; the calculation engine produces the numbers and AI can later explain or orchestrate them.
+Trace a monthly total back to signed ledger entries, then compare scenarios under explicit assumptions. Python computes the numbers. AI CFO v1 maps a limited set of Japanese requests to existing operations using local rules.
 
-## Phase 1 features
+![Synthetic month in yen. Income 12,000 less expenses 7,500 gives cash flow 4,500 and a 37.5% savings rate.](docs/month.svg)
+
+In this fictional example, the expense is stored as −7,500 yen. The summary displays 7,500 as spending. Dividing the remaining 4,500 by income gives 37.5%. These figures illustrate the formula and are not loaded at startup.
+
+## Implemented features
 
 - SQLite personal ledger foundation: accounts + signed transactions
 - Income, expense, cash-flow, assets, liabilities and net-worth aggregation
@@ -25,7 +29,7 @@ Personal Finance OS is an explainable, deterministic personal-finance applicatio
 ## Architecture
 
 ```text
-Browser / Future AI Agent
+Browser / Local intent parser
           |
        FastAPI
           |
@@ -41,15 +45,17 @@ The LLM layer is intentionally **not** part of the trusted calculation path.
 
 ## Quick start
 
+Use Python 3.11+ in a fresh checkout from a Bash shell. This starts a separate SQLite sandbox. The default path without the override is `personal_finance.db`.
+
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
-pip install -e ".[dev]"
-pytest
-uvicorn personal_finance_os.api:app --reload
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+export PFOS_DATABASE="$(mktemp -d)/demo.sqlite3"
+python -m uvicorn personal_finance_os.api:app --host 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8000`.
+Open http://127.0.0.1:8000 for the dashboard or http://127.0.0.1:8000/docs for the API. Keep the server local and use invented entries only. The temporary directory can persist after exit.
 
 ## Development harness
 
@@ -68,7 +74,9 @@ calculation, confirmation, or audit controls.
 
 ## API examples
 
-Create an account:
+Use a second terminal with the sandbox running. Replace `ACCOUNT_ID` below with the ID returned by the first request. These examples are independent of the illustration.
+
+Create a fictional account:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/accounts \
@@ -184,13 +192,15 @@ curl "http://127.0.0.1:8000/api/ai/audit?limit=100"
 
 ## Important accounting convention
 
-For Phase 1, each transaction's `amount` is the signed change to the selected account balance. Income is positive and expenses are negative. Transfers and full double-entry bookkeeping are planned for the next accounting phase.
+For Phase 1, each transaction's `amount` is the signed change to the selected account balance. Income is positive and expenses are negative. Double-entry journals have separate endpoints. In `/api/summary`, date filters constrain transaction flows. Account balances include journal entries and are calculated without that date filter.
 
 ## Tax safety
 
-Tax rules change by jurisdiction and tax year. This repository therefore ships the **calculation mechanism**, not current Japanese tax tables. A production Tax Engine should version rules by jurisdiction/year and source them from authoritative government publications, with human review for filing decisions.
+The repository includes versioned Japanese salary estimate inputs for [2025](data/tax/jp/2025.json) and [2026](data/tax/jp/2026.json). Their presence does not establish filing accuracy or current legal coverage. Forecasts are conditional projections.
 
-## Roadmap
+## Project phases
+
+These phases overlap. See the implemented features above for current scope.
 
 1. **Phase 1 – Finance Core**: ledger, metrics, scenarios, API/UI.
 2. **Phase 2 – Accounting Core**: double-entry journal, CSV import and monthly P/L and B/S (reconciliation follow-up).
